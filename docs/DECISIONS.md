@@ -157,3 +157,15 @@ Format court : contexte → décision → conséquences. Statuts : *proposé*, *
 - **Contexte** : le premier scan Trivy a relevé 3 CVE HIGH corrigeables dans `lz4-java` 1.11.2 et `snappy-java` 1.1.10.7, tirées par `kafka-clients`, y compris en 4.4.0. ZAP a signalé `worker-src` non défini, ainsi que CORP et COEP absents.
 - **Décision** : Spring Boot 4.1.3 (dernier patch de la 4.1 ; la 4.2.0 est reportée) et versions corrigées imposées par `dependencyManagement` (lz4-java 1.11.4, snappy-java 1.1.10.12), à retirer quand Kafka les embarquera. Frontend : toutes les directives CSP explicites, `Cross-Origin-Resource-Policy: same-origin` et `Cross-Origin-Embedder-Policy: require-corp` (toutes les ressources sont de même origine). Règles ZAP (`.zap/rules.tsv`) : les contrôles déjà respectés sont bloquants (`FAIL`). « Absence of Anti-CSRF Tokens » est ignoré, car c'est un faux positif : formulaire de recherche en GET, et Server Actions protégées par contrôle d'origine.
 - **Conséquences** : une régression sur ces en-têtes fait échouer `e2e.yml`. Le lint Java (`-Xlint:all`, avertissements traités comme erreurs) a imposé deux corrections mineures.
+
+## ADR-023 — Politique de mise à jour des dépendances
+
+- **Statut** : accepté (phase 5)
+- **Contexte** : 18 PR Dependabot se sont accumulées en un mois, dont plusieurs versions majeures (Java 27, Node 26, Python 3.15, TypeScript 7, ESLint 10, Spring Boot 4.2).
+- **Décision** :
+  - Les runtimes suivent uniquement les versions **LTS** : Java 25 (Temurin 27 n'est pas LTS, majeures ignorées par Dependabot), Node 26 « Lithium » (LTS depuis octobre 2026). Python 3.15 est adopté (version stable, support jusqu'en 2031).
+  - Une majeure n'est adoptée que si **tout l'outillage suit**. TypeScript 7 compile le projet, mais typescript-eslint (peer `<6.1`) et les plugins d'eslint-config-next (peer `eslint ^9`) ne le supportent pas encore : on passe en TypeScript 6.0.3 et on reste sur ESLint 9, avec une exclusion Dependabot documentée.
+  - Le délai de 7 jours s'applique aussi aux mises à jour manuelles.
+  - npm 11 bloque les scripts d'installation : la liste d'autorisation est explicite dans `package.json` (`allowScripts`).
+  - Les mises à jour sont regroupées dans une PR par lot, validée par la CI. Les PR Dependabot correspondantes sont fermées.
+- **Conséquences** : moins de bruit et pas de perte du lint. Il faut revérifier TypeScript 7 et ESLint 10 quand `eslint-config-next` élargira ses dépendances.
