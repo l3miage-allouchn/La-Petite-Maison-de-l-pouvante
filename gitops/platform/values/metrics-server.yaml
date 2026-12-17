@@ -1,0 +1,8 @@
+# Resource metrics for `kubectl top` and HPA. Kind kubelets use self-signed serving certificates.
+args:
+  - --kubelet-insecure-tls
+resources:
+  requests: { cpu: 20m, memory: 48Mi }
+  limits: { memory: 128Mi }
+serviceMonitor:
+  enabled: false
