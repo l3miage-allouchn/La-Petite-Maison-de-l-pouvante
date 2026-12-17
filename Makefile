@@ -16,7 +16,7 @@ define todo
 	@echo "⏳ '$@' : à venir en $(1)."
 endef
 
-.PHONY: help env bootstrap check-env infra infra-down status logs kafka-demo-event test-catalog test-reco test-frontend test-e2e reco-offline reco-replay dev dev-down dev-reset test \
+.PHONY: help env bootstrap check-env infra infra-down status logs kafka-demo-event test-catalog test-reco test-frontend test-e2e lint-ci reco-offline reco-replay dev dev-down dev-reset test \
         cluster platform secrets up down demo-broker
 
 help: ## Affiche cette aide
@@ -74,6 +74,10 @@ test-frontend: ## frontend : eslint + tsc + vitest (couverture)
 test-e2e: check-env ## frontend : Playwright + axe contre la stack lancée (make dev)
 	cd services/frontend && set -a && . ../../.env && set +a \
 		&& E2E_PASSWORD="$$KC_USER_NESRINE_PASSWORD" npx playwright test
+
+lint-ci: ## Workflows GitHub Actions : actionlint (syntaxe) + zizmor (sécurité)
+	actionlint
+	zizmor --offline --min-severity medium .github/
 
 reco-offline: ## Modèle de reco hors-ligne sur les événements de démo (ARGS="--evaluate")
 	cd services/reco-service && uv run python -m app.model.offline $(ARGS)
