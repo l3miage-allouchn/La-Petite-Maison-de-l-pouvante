@@ -1,0 +1,5 @@
+apiVersion: v2
+name: platform-apps
+description: App of apps of the local platform (one Argo CD Application per component, ordered by sync waves)
+type: application
+version: 0.1.0
