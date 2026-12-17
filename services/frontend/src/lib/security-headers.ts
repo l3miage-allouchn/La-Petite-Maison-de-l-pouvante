@@ -12,6 +12,11 @@ export function buildCsp(nonce: string, opts: { keycloakOrigin: string; dev: boo
     "img-src": ["'self'", "data:"],
     "font-src": ["'self'"],
     "connect-src": ["'self'", ...(opts.dev ? ["ws:"] : [])],
+    // Explicit even when equal to default-src: ZAP 10055 flags directives left to fallback.
+    "worker-src": ["'self'"],
+    "manifest-src": ["'self'"],
+    "media-src": ["'self'"],
+    "frame-src": ["'none'"],
     "form-action": ["'self'", opts.keycloakOrigin],
     "frame-ancestors": ["'none'"],
     "base-uri": ["'self'"],
@@ -30,4 +35,7 @@ export const STATIC_SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+  // Every sub-resource is same-origin (self-hosted fonts, no third party): cross-origin isolation is free.
+  { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
 ];
