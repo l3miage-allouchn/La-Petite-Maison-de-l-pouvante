@@ -1,0 +1,53 @@
+# Argo CD, installed once by `make platform` (helm upgrade --install argo/argo-cd).
+# Everything else is deployed by Argo CD itself from gitops/platform/ (app of apps).
+global:
+  domain: argocd.localhost
+
+configs:
+  params:
+    # TLS is terminated by the Traefik Gateway (cert from the local CA): the server speaks HTTP inside the cluster.
+    server.insecure: true
+  cm:
+    # Sync waves between child Applications only work if Argo CD knows an Application's health.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+      return hs
+    # Secrets created by `make secrets` are not in Git, so Argo CD never tracks, diffs or prunes them
+    # (pruning only applies to resources carrying Argo CD's tracking annotation).
+    application.resourceTrackingMethod: annotation
+    timeout.reconciliation: 120s
+
+# Not needed for a local platform: fewer pods, less memory.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+server:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+repoServer:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+applicationSet:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+redis:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

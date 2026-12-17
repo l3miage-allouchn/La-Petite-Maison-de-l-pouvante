@@ -1,0 +1,38 @@
+# PostgreSQL 18 managed by CloudNativePG, one instance (16 GB budget).
+# Owner credentials come from the basic-auth Secret "keycloak-db-app" created by `make secrets`.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: keycloak-db
+  namespace: keycloak
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie
+  bootstrap:
+    initdb:
+      database: keycloak
+      owner: keycloak
+      secret:
+        name: keycloak-db-app
+  storage:
+    size: 1Gi
+  postgresql:
+    parameters:
+      shared_buffers: 64MB
+      max_connections: "50"
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: keycloak-db
+  namespace: keycloak
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: keycloak-db
+      cnpg.io/podRole: instance
+  podMetricsEndpoints:
+    - port: metrics

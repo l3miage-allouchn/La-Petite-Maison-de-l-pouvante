@@ -102,10 +102,30 @@ gitleaks git -v    # scan de tout l'historique
 - Catalog : `-Xlint:all` + failOnWarning ; lz4-java / snappy-java forcés (CVE via kafka-clients).
 - Docker Desktop est parfois quitté depuis son interface : vérifier `docker info` avant un test local.
 
+## Kubernetes (phase 6, docs/KUBERNETES.md)
+- Kind 0.33.0, node `kindest/node:v1.37.0@sha256:a1ed56cf…` (digest dans infra/kind/cluster.yaml), 1 CP + 2 workers.
+- `make up [GITOPS_REVISION=branche]` = cluster + secrets + platform ; `make platform-status` ; `make down`.
+- Argo CD (chart 10.20.12) installé par Helm, puis app of apps `gitops/platform/apps` (vagues -1 à 5, ADR-024).
+  Charts tiers en multi-source (`$values/gitops/platform/values/<app>.yaml`) ; ressources maison dans `gitops/platform/config/`.
+- Traefik 43.3.0 en contrôleur Gateway API v1.7.0, NodePort 30080/30443 → 127.0.0.1:80/443. Gateway `web` (ns traefik),
+  routes seulement depuis les namespaces labellisés `petite-maison.fr/gateway-access: "true"`.
+- CA locale cert-manager (`ClusterIssuer local-ca`) ; certificat `localhost-tls` : shop/auth/argocd/grafana.localhost.
+- Strimzi 1.4.0 (API v1) : Kafka `events` dans ns `kafka`, bootstrap `events-kafka-bootstrap.kafka.svc:9092`.
+- CNPG 1.31.0 : `catalog-db` (petite-maison) et `keycloak-db` (keycloak), image fixée `postgresql:18.7-minimal-trixie` (défaut opérateur = 19).
+- Keycloak operator 26.8.3 (manifests bruts : 4 CRD, dont OIDC/SAML clients, sinon crash), CR v2beta1 avec `startOptimized: false` (image officielle non pré-buildée), `https://auth.localhost`, interne `keycloak-service.keycloak.svc:8080`.
+  Realm : `make realm-import` régénère le KeycloakRealmImport depuis le JSON Compose (ne pas éditer à la main).
+- Secrets : `scripts/k8s-secrets.sh` (valeurs via fichiers temporaires, label managed-by=make-secrets). Nouvelle variable `GRAFANA_ADMIN_PASSWORD`.
+- Valeurs Traefik : `service.spec.type`, `log`/`accessLog` (pas `logs`). Vérifier un chart : `helm template … -f values/x.yaml`.
+- metrics-server 3.14.0 (`--kubelet-insecure-tls`). Au repos : environ 8,2 Go et 1 CPU.
+- Le Kubernetes intégré de Docker Desktop (cluster `desktop`, autre projet de l'utilisatrice) a été **arrêté sans être supprimé**
+  (conteneurs cachés via `docker -H unix://~/Library/Containers/com.docker.docker/Data/docker.raw.sock`, restart=no) : il occupait 80/443.
+- Après un changement du CR Keycloak, un pod en CrashLoop bloque le rollout du StatefulSet : supprimer `keycloak-0`.
+- pre-commit `check-yaml` exclut `gitops/platform/apps/templates/` (templates Helm).
+
 ## Mises à jour de dépendances (ADR-023)
 - LTS uniquement pour les runtimes (Java 25, Node 26). Dependabot ignore les majeures Temurin.
 - TypeScript ≥ 6.1 et ESLint 10 ignorés tant que typescript-eslint / eslint-config-next ne les supportent pas.
 - Cooldown 7 jours respecté aussi à la main (ex. uv 0.13.15 et pas 0.13.17, sortie la veille).
 
 ## Choix déjà actés
-Voir `docs/DECISIONS.md` (ADR-001 à ADR-023).
+Voir `docs/DECISIONS.md` (ADR-001 à ADR-026).

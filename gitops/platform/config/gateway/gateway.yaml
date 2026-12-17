@@ -1,0 +1,22 @@
+# Single entry point of the cluster. HTTP (:80) is redirected to HTTPS by Traefik's "web" entrypoint.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: web
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: websecure
+      protocol: HTTPS
+      port: 8443 # Traefik "websecure" entrypoint (NodePort 30443 -> host 443)
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: localhost-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              petite-maison.fr/gateway-access: "true"

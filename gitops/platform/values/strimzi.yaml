@@ -1,0 +1,4 @@
+# Watches its own namespace (kafka), where the Kafka cluster lives.
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 384Mi }

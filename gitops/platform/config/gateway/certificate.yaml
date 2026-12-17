@@ -1,0 +1,21 @@
+# One certificate with explicit names: browsers reject wildcards directly under "localhost".
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: localhost-tls
+spec:
+  secretName: localhost-tls
+  duration: 2160h # 90 days
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  dnsNames:
+    - shop.localhost
+    - auth.localhost
+    - argocd.localhost
+    - grafana.localhost
+  issuerRef:
+    name: local-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

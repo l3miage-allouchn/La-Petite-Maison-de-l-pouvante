@@ -1,0 +1,21 @@
+# Root Application (app of apps), applied by `make platform`, which substitutes the GITOPS_REVISION variable.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante.git
+    targetRevision: ${GITOPS_REVISION}
+    path: gitops/platform/apps
+    helm:
+      valuesObject:
+        revision: ${GITOPS_REVISION}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

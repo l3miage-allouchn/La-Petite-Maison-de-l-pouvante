@@ -50,3 +50,4 @@ sbom*.json
 trivy-*.json
 zap-report*
 demos/broker-comparison/results/
+.local-ca.crt

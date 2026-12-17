@@ -1,0 +1,43 @@
+# Traefik as the Gateway API implementation (ingress-nginx is not used, see ADR-001).
+providers:
+  kubernetesGateway:
+    enabled: true
+  kubernetesIngress:
+    enabled: false
+  kubernetesCRD:
+    enabled: false
+# Our own Gateway lives in gitops/platform/config/gateway (HTTPS listener with the local CA certificate).
+gateway:
+  enabled: false
+gatewayClass:
+  enabled: true
+  name: traefik
+ingressRoute:
+  dashboard:
+    enabled: false
+service:
+  spec:
+    type: NodePort
+ports:
+  web:
+    nodePort: 30080
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    nodePort: 30443
+log:
+  format: json
+accessLog:
+  enabled: true
+  format: json
+metrics:
+  prometheus:
+    serviceMonitor:
+      enabled: true
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 192Mi }
