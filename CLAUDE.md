@@ -89,5 +89,17 @@ gitleaks git -v    # scan de tout l'historique
 - Couleur des liens `#EC6A7F` : `#B3122E` ne passe pas le contraste AA sur fond sombre.
 - Healthcheck catalog : start-period 120 s (JVM lente quand les builds tournent en parallèle).
 
+## CI (phase 5)
+- Workflows : `ci-<svc>.yml` (changes → quality → security → container → gate), `e2e.yml`, réutilisables
+  `_security.yml` / `_container.yml`, action locale `.github/actions/changed` (filtre par job, ADR-019).
+- Checks requis sur `main` : `gate-catalog-service`, `gate-reco-service`, `gate-frontend`, `gate-e2e`.
+- Trivy : `trivy-action` v0.36.0 (SHA), binaire v0.77.0 ; jamais trivy 0.69.4–0.69.6 (malveillants).
+- Multi-arch : runners natifs `ubuntu-24.04` + `ubuntu-24.04-arm`, push par digest, manifeste tag = SHA court.
+- Sonar : org `l3miage-allouchn`, projets `l3miage-allouchn_pme-<svc>` ; secret `SONAR_TOKEN` (docs/CI.md).
+- Résoudre un SHA d'action : `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`.
+- `make lint-ci` = actionlint + zizmor. Dependabot `cooldown` 7 jours.
+- Catalog : `-Xlint:all` + failOnWarning ; lz4-java / snappy-java forcés (CVE via kafka-clients).
+- Docker Desktop est parfois quitté depuis son interface : vérifier `docker info` avant un test local.
+
 ## Choix déjà actés
-Voir `docs/DECISIONS.md` (ADR-001 à ADR-018).
+Voir `docs/DECISIONS.md` (ADR-001 à ADR-022).

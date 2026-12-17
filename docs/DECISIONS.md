@@ -129,3 +129,31 @@ Format court : contexte → décision → conséquences. Statuts : *proposé*, *
 - **Contexte** : le parcours démontré traverse Keycloak, le catalogue, Kafka et la reco ; des tests avec mocks ne le prouveraient pas.
 - **Décision** : Playwright cible la stack Compose lancée (`make test-e2e`) ; le mot de passe de l'utilisateur de test vient de `.env`. Les tests tournent sur un seul worker : une seule stack partagée sur un poste de 16 Go, et Keycloak en mode dev compile son thème à la première connexion. axe-core sert d'indicateur RGAA automatisé (WCAG 2.1 A/AA).
 - **Conséquences** : environ 25 s pour 12 tests, déterministes. En CI (phase 5), la même suite tournera contre la stack démarrée dans le runner.
+
+## ADR-019 — Filtrage par chemin au niveau des jobs, gates requises
+
+- **Statut** : accepté (phase 5)
+- **Contexte** : un workflow filtré par `on.paths` ne démarre pas quand son service n'a pas changé ; ses checks restent alors « en attente » et bloquent toute PR s'ils sont requis par la protection de `main`.
+- **Décision** : les workflows se déclenchent toujours. Un premier job `changes` (action locale `.github/actions/changed`, simple `git diff`, sans action tierce) décide si le service a changé, et les autres jobs sont sautés sinon. Un job final `gate-<svc>` (`if: always()`) réussit si tout a réussi ou a été sauté ; seules les gates sont des checks requis.
+- **Conséquences** : protection de branche fiable et pipeline limité au service touché. Coût : un job de quelques secondes par workflow et par push.
+
+## ADR-020 — Images multi-arch construites sur runners natifs
+
+- **Statut** : accepté (phase 5)
+- **Contexte** : le poste est en arm64 (Kind en phase 7) et la CI en amd64. Sous QEMU, les builds Maven et Next.js prennent plusieurs fois plus de temps ; le build Next.js embarque des modules natifs (`sharp`), ce qui interdit de compiler sur une architecture pour livrer l'autre.
+- **Décision** : une matrice de jobs par plateforme (`ubuntu-24.04` et `ubuntu-24.04-arm`, gratuits pour un dépôt public). Chaque job pousse son image par digest ; un job `publish` assemble le manifeste multi-arch, tagué par le SHA court, puis le signe. Sur les PR, seul amd64 est construit et scanné.
+- **Conséquences** : aucun changement de Dockerfile, des builds rapides, et une signature portant sur l'index multi-arch (`--recursive` signe aussi chaque plateforme).
+
+## ADR-021 — Trivy : version post-incident et SBOM produit par Trivy
+
+- **Statut** : accepté (phase 5)
+- **Contexte** : compromission de `aquasecurity/trivy-action` et `setup-trivy` en mars 2026 (CVE-2026-33634 : tags réécrits, secrets CI exfiltrés).
+- **Décision** : `trivy-action` v0.36.0, release immuable, épinglée par SHA ; elle utilise `setup-trivy` au commit sain `3fb12ec` (v0.2.6), et le binaire est fixé en v0.77.0. Le SBOM CycloneDX est généré par Trivy depuis l'image scannée : un outil de moins dans la chaîne. Échec sur HIGH/CRITICAL **corrigeables** uniquement (`ignore-unfixed`). Dependabot attend 7 jours (`cooldown`) avant de proposer une nouvelle version.
+- **Conséquences** : un correctif de sécurité arrive au plus tôt 7 jours après sa publication, sauf mise à jour manuelle. Les CVE sans correctif disponible ne bloquent pas, mais restent visibles dans les rapports.
+
+## ADR-022 — Correctifs de dépendances transitives et durcissement des en-têtes
+
+- **Statut** : accepté (phase 5)
+- **Contexte** : le premier scan Trivy a relevé 3 CVE HIGH corrigeables dans `lz4-java` 1.11.2 et `snappy-java` 1.1.10.7, tirées par `kafka-clients`, y compris en 4.4.0. ZAP a signalé `worker-src` non défini, ainsi que CORP et COEP absents.
+- **Décision** : Spring Boot 4.1.3 (dernier patch de la 4.1 ; la 4.2.0 est reportée) et versions corrigées imposées par `dependencyManagement` (lz4-java 1.11.4, snappy-java 1.1.10.12), à retirer quand Kafka les embarquera. Frontend : toutes les directives CSP explicites, `Cross-Origin-Resource-Policy: same-origin` et `Cross-Origin-Embedder-Policy: require-corp` (toutes les ressources sont de même origine). Règles ZAP (`.zap/rules.tsv`) : les contrôles déjà respectés sont bloquants (`FAIL`). « Absence of Anti-CSRF Tokens » est ignoré, car c'est un faux positif : formulaire de recherche en GET, et Server Actions protégées par contrôle d'origine.
+- **Conséquences** : une régression sur ces en-têtes fait échouer `e2e.yml`. Le lint Java (`-Xlint:all`, avertissements traités comme erreurs) a imposé deux corrections mineures.
