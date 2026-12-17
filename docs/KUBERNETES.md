@@ -14,7 +14,8 @@ Choix détaillés : ADR-024 à ADR-026 dans [DECISIONS.md](DECISIONS.md).
 | envsubst | — | `brew install gettext` |
 
 Désactiver le Kubernetes intégré à Docker Desktop (Réglages → Kubernetes) : il consomme du CPU et
-de la mémoire en permanence, et Kind le remplace.
+de la mémoire en permanence, il occupe les ports 80/443 (son Traefik), et Kind le remplace.
+Mesure au repos : environ 8,2 Go et 1 CPU pour le cluster complet (`kubectl top nodes`).
 
 ## Démarrage
 

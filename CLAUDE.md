@@ -112,10 +112,14 @@ gitleaks git -v    # scan de tout l'historique
 - CA locale cert-manager (`ClusterIssuer local-ca`) ; certificat `localhost-tls` : shop/auth/argocd/grafana.localhost.
 - Strimzi 1.4.0 (API v1) : Kafka `events` dans ns `kafka`, bootstrap `events-kafka-bootstrap.kafka.svc:9092`.
 - CNPG 1.31.0 : `catalog-db` (petite-maison) et `keycloak-db` (keycloak), image fixée `postgresql:18.7-minimal-trixie` (défaut opérateur = 19).
-- Keycloak operator 26.8.3 (manifests bruts), CR v2beta1, `https://auth.localhost`, interne `keycloak-service.keycloak.svc:8080`.
+- Keycloak operator 26.8.3 (manifests bruts : 4 CRD, dont OIDC/SAML clients, sinon crash), CR v2beta1 avec `startOptimized: false` (image officielle non pré-buildée), `https://auth.localhost`, interne `keycloak-service.keycloak.svc:8080`.
   Realm : `make realm-import` régénère le KeycloakRealmImport depuis le JSON Compose (ne pas éditer à la main).
 - Secrets : `scripts/k8s-secrets.sh` (valeurs via fichiers temporaires, label managed-by=make-secrets). Nouvelle variable `GRAFANA_ADMIN_PASSWORD`.
 - Valeurs Traefik : `service.spec.type`, `log`/`accessLog` (pas `logs`). Vérifier un chart : `helm template … -f values/x.yaml`.
+- metrics-server 3.14.0 (`--kubelet-insecure-tls`). Au repos : environ 8,2 Go et 1 CPU.
+- Le Kubernetes intégré de Docker Desktop (cluster `desktop`, autre projet de l'utilisatrice) a été **arrêté sans être supprimé**
+  (conteneurs cachés via `docker -H unix://~/Library/Containers/com.docker.docker/Data/docker.raw.sock`, restart=no) : il occupait 80/443.
+- Après un changement du CR Keycloak, un pod en CrashLoop bloque le rollout du StatefulSet : supprimer `keycloak-0`.
 - pre-commit `check-yaml` exclut `gitops/platform/apps/templates/` (templates Helm).
 
 ## Mises à jour de dépendances (ADR-023)

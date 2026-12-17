@@ -176,7 +176,7 @@ Format court : contexte → décision → conséquences. Statuts : *proposé*, *
 - **Contexte** : une quinzaine de composants (CRD, opérateurs, puis leurs ressources) doivent s'installer dans un ordre précis sur un cluster neuf, sans commande manuelle hormis l'amorçage.
 - **Décision** :
   - Seul Argo CD est installé par Helm depuis le poste (`make platform`, chart `argo-cd` 10.20.12). Il applique ensuite l'Application racine `platform`, qui pointe vers le chart local `gitops/platform/apps` : une Application par composant.
-  - L'ordre suit les `sync-wave` : -1 namespaces → 0 CRD Gateway API, cert-manager, kube-prometheus-stack → 1 Traefik, CA locale → 2 Gateway, opérateurs (Strimzi, CloudNativePG, Keycloak, Kyverno) → 3 Kafka, PostgreSQL, Valkey, route Argo CD → 4 Keycloak → 5 Loki, Alloy, route Grafana. Un health check Lua sur `Application` fait attendre chaque vague.
+  - L'ordre suit les `sync-wave` : -1 namespaces → 0 CRD Gateway API, cert-manager, kube-prometheus-stack, metrics-server → 1 Traefik, CA locale → 2 Gateway, opérateurs (Strimzi, CloudNativePG, Keycloak, Kyverno) → 3 Kafka, PostgreSQL, Valkey, route Argo CD → 4 Keycloak → 5 Loki, Alloy, route Grafana. Un health check Lua sur `Application` fait attendre chaque vague.
   - Les charts tiers utilisent des sources multiples : chart officiel épinglé, plus valeurs dans `gitops/platform/values/`. Les ressources propres au projet sont des kustomizations dans `gitops/platform/config/`.
   - La branche suivie se règle par `GITOPS_REVISION` (défaut `main`), pour tester une branche de bout en bout avant la fusion.
   - Les Secrets ne sont jamais gérés par Argo CD (ADR-002). `make secrets` les crée depuis `.env`, avec le label `app.kubernetes.io/managed-by=make-secrets`. Les namespaces qui les portent sont annotés `Prune=false,Delete=false`.
@@ -203,5 +203,5 @@ Format court : contexte → décision → conséquences. Statuts : *proposé*, *
   - **Valkey** : chart officiel `valkey-io` (pas Bitnami). Le mot de passe vient d'un Secret existant.
   - **Observabilité** : kube-prometheus-stack, Loki en mode SingleBinary (rétention 48 h) et Alloy pour la collecte des logs.
   - **Kyverno** : une réplique par contrôleur. Les politiques arriveront en phase 7.
-  - Toutes les charges ont des requests et des limits. Docker Desktop est limité à 10 Go et 6 CPU.
+  - Toutes les charges ont des requests et des limits. Docker Desktop est limité à 10 Go et 6 CPU. Mesure au repos (`kubectl top nodes`) : environ 8,2 Go et 1 CPU pour tout le cluster.
 - **Conséquences** : pas de haute disponibilité, ce qui est assumé pour un poste de développement. Les stockages sont des PVC `standard` de Kind, perdus à chaque `make down`.
