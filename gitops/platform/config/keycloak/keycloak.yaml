@@ -7,6 +7,7 @@ metadata:
 spec:
   instances: 1
   image: quay.io/keycloak/keycloak:26.8.3
+  startOptimized: false # stock image: let Keycloak build its config at first start
   bootstrapAdmin:
     user:
       secret: keycloak-bootstrap-admin # keys: username, password (make secrets)
