@@ -1,0 +1,68 @@
+# kube-prometheus-stack, sized for a 16 GB laptop. Dashboards and alert rules (phase 8) are provisioned as code.
+crds:
+  enabled: true
+
+# Control-plane components are not reachable from Prometheus on Kind: avoid permanently firing alerts.
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 96Mi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 192Mi }
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    # Select every ServiceMonitor / PodMonitor / PrometheusRule of the cluster, not only this release's.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1280Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 64Mi }
+
+grafana:
+  # Admin credentials come from the "grafana-admin" Secret created by `make secrets`.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  grafana.ini:
+    server:
+      root_url: https://grafana.localhost
+    analytics:
+      check_for_updates: false
+      reporting_enabled: false
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc:3100
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+    limits: { memory: 320Mi }
+  sidecar:
+    resources:
+      requests: { cpu: 5m, memory: 32Mi }
+      limits: { memory: 96Mi }

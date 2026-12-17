@@ -1,0 +1,22 @@
+# Official Valkey chart (valkey-io), standalone. Password from the "valkey-users" Secret (`make secrets`).
+auth:
+  enabled: true
+  usersExistingSecret: valkey-users
+  aclUsers:
+    default:
+      permissions: "~* &* +@all"
+      passwordKey: default
+persistence:
+  enabled: true
+  size: 1Gi
+resources:
+  requests: { cpu: 20m, memory: 32Mi }
+  limits: { memory: 128Mi }
+metrics:
+  enabled: true
+  exporter:
+    resources:
+      requests: { cpu: 10m, memory: 16Mi }
+      limits: { memory: 64Mi }
+  serviceMonitor:
+    enabled: true
