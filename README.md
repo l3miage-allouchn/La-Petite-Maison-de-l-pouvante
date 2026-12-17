@@ -92,7 +92,7 @@ curl -s http://localhost:8080/realms/petite-maison/protocol/openid-connect/token
 
 ## catalog-service (phase 2)
 
-Spring Boot 4.1 / Java 25, PostgreSQL (Flyway, 30 produits de démo), publication Kafka de `product-viewed`.
+Spring Boot 4.2 / Java 25, PostgreSQL (Flyway, 30 produits de démo), publication Kafka de `product-viewed`.
 
 ```bash
 make test-catalog                     # tests unitaires + intégration Testcontainers + couverture ≥ 70 %
@@ -114,7 +114,7 @@ curl -s -H "X-Session-Id: session-demo-0001" localhost:8081/api/catalog/products
 
 ## reco-service (phase 3)
 
-Python 3.14 / FastAPI, consommateur Kafka asynchrone (aiokafka), profils dans Valkey.
+Python 3.15 / FastAPI, consommateur Kafka asynchrone (aiokafka), profils dans Valkey.
 
 ```bash
 make test-reco                        # ruff + mypy + pytest (unitaires + Testcontainers) + couverture ≥ 70 %

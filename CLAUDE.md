@@ -53,7 +53,7 @@ gitleaks git -v    # scan de tout l'historique
 - macOS : `export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"` si credential helper introuvable.
 
 ## catalog-service (phase 2)
-- Spring Boot 4.1.2, Java 25, package `fr.petitemaison.catalog` ; Jackson 3 (`tools.jackson.*`).
+- Spring Boot 4.2.0 (Maven 3.10.3), Java 25 LTS, package `fr.petitemaison.catalog` ; Jackson 3 (`tools.jackson.*`).
 - Boot 4 : annotations de test dans `org.springframework.boot.webmvc.test.autoconfigure` et
   `org.springframework.boot.micrometer.metrics.test.autoconfigure` (`@AutoConfigureMetrics` pour /actuator/prometheus en test).
 - Profils : `local` (défaut, port 8081, logs texte), `docker` (hôtes Compose, logs JSON ECS), `test` (IT).
@@ -65,8 +65,8 @@ gitleaks git -v    # scan de tout l'historique
 - `make test-catalog` force Java 25 (`java_home -v 25` renvoie 27 en silence sur ce poste).
 
 ## reco-service (phase 3)
-- Python 3.14, uv (`uv.lock` commité, `uv sync --frozen` dans l'image), FastAPI lancé en factory :
-  `uvicorn app.main:create_app --factory`. Image `python:3.14.9-slim-trixie` + `ghcr.io/astral-sh/uv:0.13.8`.
+- Python 3.15, uv (`uv.lock` commité, `uv sync --frozen` dans l'image), FastAPI lancé en factory :
+  `uvicorn app.main:create_app --factory`. Image `python:3.15.3-slim-trixie` + `ghcr.io/astral-sh/uv:0.13.15`.
 - Couches : `app/model/` (binôme, interface `Recommender`), `app/store/` (FeatureStore Valkey + mémoire),
   `consumer.py` (aiokafka), `api/routes.py`, `catalog_sync.py` (import périodique du catalogue).
 - Dédoublonnage : `is_event_seen` avant, `mark_event_seen` **après** `update()` (sinon un échec transitoire
@@ -78,8 +78,9 @@ gitleaks git -v    # scan de tout l'historique
 - `make reco-replay` : stop → suppression `reco:*` → reset offsets → restart.
 
 ## frontend (phase 4)
-- Next.js 16.4.6 (App Router, `src/proxy.ts` remplace middleware), React 19.3, Auth.js `next-auth@5.0.0-beta.32`.
-  Image `node:24.22.3-alpine3.24`, sortie standalone, UID 10001.
+- Next.js 16.5.0, TypeScript 6.0.3 (App Router, `src/proxy.ts` remplace middleware), React 19.3, Auth.js `next-auth@5.0.0-beta.32`.
+  Image `node:26.15.0-alpine3.24` (Node 26 LTS, aussi en local : `/opt/homebrew/opt/node@26/bin`), sortie standalone, UID 10001.
+- npm 11 : scripts d'installation bloqués par défaut, `allowScripts` dans package.json (fsevents refusé).
 - Jetons uniquement côté serveur (`getToken`), session client = `sub`. Endpoints Keycloak explicites :
   auth sur l'issuer public, token/userinfo/refresh sur `KEYCLOAK_INTERNAL_ISSUER` (ADR-016).
 - CSP nonce par requête ; `form-action` doit contenir l'origine Keycloak.
@@ -101,5 +102,10 @@ gitleaks git -v    # scan de tout l'historique
 - Catalog : `-Xlint:all` + failOnWarning ; lz4-java / snappy-java forcés (CVE via kafka-clients).
 - Docker Desktop est parfois quitté depuis son interface : vérifier `docker info` avant un test local.
 
+## Mises à jour de dépendances (ADR-023)
+- LTS uniquement pour les runtimes (Java 25, Node 26). Dependabot ignore les majeures Temurin.
+- TypeScript ≥ 6.1 et ESLint 10 ignorés tant que typescript-eslint / eslint-config-next ne les supportent pas.
+- Cooldown 7 jours respecté aussi à la main (ex. uv 0.13.15 et pas 0.13.17, sortie la veille).
+
 ## Choix déjà actés
-Voir `docs/DECISIONS.md` (ADR-001 à ADR-022).
+Voir `docs/DECISIONS.md` (ADR-001 à ADR-023).
