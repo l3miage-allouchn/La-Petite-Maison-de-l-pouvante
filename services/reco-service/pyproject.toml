@@ -2,7 +2,7 @@
 name = "reco-service"
 version = "0.1.0"
 description = "La Petite Maison de l'Épouvante - recommendation service"
-requires-python = ">=3.14,<3.15"
+requires-python = ">=3.15,<3.16"
 license = "MIT"
 dependencies = [
     "fastapi>=0.163",
@@ -39,7 +39,8 @@ asyncio_default_test_loop_scope = "session"
 markers = ["integration: needs Docker (Testcontainers)"]
 addopts = "-ra --strict-markers"
 filterwarnings = [
-    "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
+    # Test client only; Starlette now recommends httpx2 (follow-up once FastAPI documents it).
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
     "ignore::DeprecationWarning:testcontainers.*",
 ]
 
@@ -59,7 +60,7 @@ output = "coverage.xml"
 # ---------- lint / types ----------
 [tool.ruff]
 line-length = 120
-target-version = "py314"
+target-version = "py315"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "S", "ASYNC", "SIM", "RUF", "PT"]
@@ -69,7 +70,7 @@ ignore = ["S101"]  # assert is fine in tests
 "tests/**" = ["S105", "S106", "S311"]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 strict = true
 packages = ["app"]
 plugins = ["pydantic.mypy"]
