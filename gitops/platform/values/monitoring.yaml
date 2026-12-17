@@ -64,5 +64,5 @@ grafana:
     limits: { memory: 320Mi }
   sidecar:
     resources:
-      requests: { cpu: 5m, memory: 32Mi }
-      limits: { memory: 96Mi }
+      requests: { cpu: 5m, memory: 96Mi }
+      limits: { memory: 256Mi }
