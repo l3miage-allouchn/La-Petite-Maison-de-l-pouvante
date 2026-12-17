@@ -1,0 +1,36 @@
+# Path filtering at job level (not with `on.<event>.paths`): skipped jobs still report a status,
+# so the gate jobs can be "required checks" in the branch ruleset without blocking unrelated PRs.
+name: changed
+description: Tells whether files matching a regex changed in this push or pull request (needs fetch-depth 0)
+inputs:
+  pattern:
+    description: Extended regex matched against changed file paths
+    required: true
+outputs:
+  changed:
+    description: "'true' or 'false'"
+    value: ${{ steps.diff.outputs.changed }}
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      env:
+        PATTERN: ${{ inputs.pattern }}
+        EVENT: ${{ github.event_name }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+      run: |
+        base=""
+        case "$EVENT" in
+          pull_request) base="$PR_BASE" ;;
+          push) base="$PUSH_BEFORE" ;;
+        esac
+        # Manual run, new branch, or unknown base: run everything.
+        if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+          echo "changed=true" >> "$GITHUB_OUTPUT"; echo "No usable base: running everything."; exit 0
+        fi
+        files="$(git diff --name-only "$base" "$GITHUB_SHA")"
+        if grep -Eq "$PATTERN" <<< "$files"; then changed=true; else changed=false; fi
+        echo "changed=$changed" >> "$GITHUB_OUTPUT"
+        echo "Pattern: $PATTERN -> changed=$changed"

@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.1.3</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>fr.petitemaison</groupId>
@@ -18,8 +18,28 @@
 		<jacoco.version>0.8.16</jacoco.version>
 		<!-- Minimum line coverage (unit + integration tests) enforced by `mvn verify` -->
 		<jacoco.minimum.coverage>0.70</jacoco.minimum.coverage>
+		<!-- SonarQube Cloud (CI: ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar) -->
+		<sonar.host.url>https://sonarcloud.io</sonar.host.url>
+		<sonar.organization>l3miage-allouchn</sonar.organization>
+		<sonar.projectKey>l3miage-allouchn_pme-catalog-service</sonar.projectKey>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
 	</properties>
+	<!-- Transitive dependencies of kafka-clients pinned to patched versions (Trivy: fixable HIGH CVEs).
+	     Remove once kafka-clients ships them. -->
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>at.yawk.lz4</groupId>
+				<artifactId>lz4-java</artifactId>
+				<version>1.11.4</version>
+			</dependency>
+			<dependency>
+				<groupId>org.xerial.snappy</groupId>
+				<artifactId>snappy-java</artifactId>
+				<version>1.1.10.12</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -132,7 +152,27 @@
 
 	<build>
 		<finalName>catalog-service</finalName>
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<groupId>org.sonarsource.scanner.maven</groupId>
+					<artifactId>sonar-maven-plugin</artifactId>
+					<version>5.9.0.7382</version>
+				</plugin>
+			</plugins>
+		</pluginManagement>
 		<plugins>
+			<!-- "Lint" for Java: every javac warning is an error (CI step "Lint"). -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<compilerArgs>
+						<arg>-Xlint:all,-processing</arg>
+					</compilerArgs>
+					<failOnWarning>true</failOnWarning>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

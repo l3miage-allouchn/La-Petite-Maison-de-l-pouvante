@@ -1,0 +1,14 @@
+# OWASP ZAP baseline rules (tab-separated: id, action, comment). Default action: WARN (reported, non-blocking).
+# FAIL = the frontend already complies: any regression breaks the e2e workflow.
+10010	FAIL	(Cookie No HttpOnly Flag)
+10020	FAIL	(Anti-clickjacking Header)
+10021	FAIL	(X-Content-Type-Options Header Missing)
+10036	FAIL	(Server Leaks Version Information via Server HTTP Response Header Field)
+10037	FAIL	(Server Leaks Information via X-Powered-By HTTP Response Header Field)
+10038	FAIL	(Content Security Policy Header Not Set)
+10054	FAIL	(Cookie without SameSite Attribute)
+10098	FAIL	(Cross-Domain Misconfiguration)
+90004	FAIL	(Insufficient Site Isolation: CORP, COEP)
+# False positive: the only HTML forms are a GET search form (no side effect) and Next.js Server Actions
+# (sign-in / sign-out), which are protected by an Origin/Host check instead of a token.
+10202	IGNORE	(Absence of Anti-CSRF Tokens)

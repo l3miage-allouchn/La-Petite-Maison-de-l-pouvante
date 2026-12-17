@@ -1,0 +1,199 @@
+# Reusable workflow: container image of one service.
+#   build (one native runner per platform) -> Trivy image scan -> CycloneDX SBOM
+#   main only: push by digest -> multi-arch manifest tagged with the short SHA -> Cosign keyless signature + SBOM attestation
+# Native arm64 runner instead of QEMU: faster, and the Next.js standalone output embeds native modules (sharp).
+name: container
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: Directory name under services/ (also the image name)
+        required: true
+        type: string
+      push:
+        description: Push, sign and attest the image (main branch only)
+        required: true
+        type: boolean
+
+permissions: {}
+
+env:
+  TRIVY_VERSION: v0.77.0
+
+jobs:
+  build:
+    name: build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push by digest to GHCR (main only)
+    strategy:
+      fail-fast: true
+      # Pull requests: amd64 only (fast feedback). main: both platforms.
+      matrix: ${{ fromJSON(inputs.push && '{"include":[{"platform":"linux/amd64","runner":"ubuntu-24.04","arch":"amd64"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","arch":"arm64"}]}' || '{"include":[{"platform":"linux/amd64","runner":"ubuntu-24.04","arch":"amd64"}]}') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Image name
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SERVICE: ${{ inputs.service }}
+        run: echo "name=ghcr.io/${OWNER,,}/${SERVICE}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build (load into the local daemon for scanning)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/${{ inputs.service }}
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: ${{ inputs.service }}:scan
+          cache-from: type=gha,scope=${{ inputs.service }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.service }}-${{ matrix.arch }}
+
+      - name: Trivy image scan (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (immutable release, post-incident)
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: image
+          image-ref: ${{ inputs.service }}:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: SBOM CycloneDX
+        if: matrix.arch == 'amd64'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: image
+          image-ref: ${{ inputs.service }}:scan
+          format: cyclonedx
+          output: sbom-${{ inputs.service }}.cdx.json
+
+      - name: Upload SBOM
+        if: matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ inputs.service }}
+          path: sbom-${{ inputs.service }}.cdx.json
+          retention-days: 30
+
+      - name: Log in to GHCR
+        if: inputs.push
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push by digest (same build, served from cache)
+        if: inputs.push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/${{ inputs.service }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ inputs.service }}-${{ matrix.arch }}
+
+      - name: Export digest
+        if: inputs.push
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/digests"
+          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        if: inputs.push
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ inputs.service }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: publish (manifest, sign, attest)
+    if: inputs.push
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # create the multi-arch manifest, push signature and attestation
+      id-token: write # Cosign keyless (Sigstore OIDC)
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-${{ inputs.service }}-*
+          merge-multiple: true
+
+      - name: Download SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-${{ inputs.service }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create multi-arch manifest (tag = short SHA)
+        id: manifest
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SERVICE: ${{ inputs.service }}
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          image="ghcr.io/${OWNER,,}/${SERVICE}"
+          tag="${GITHUB_SHA::7}"
+          # shellcheck disable=SC2046
+          docker buildx imagetools create -t "${image}:${tag}" $(printf "${image}@sha256:%s " *)
+          digest="$(docker buildx imagetools inspect "${image}:${tag}" --format '{{json .Manifest}}' | jq -r .digest)"
+          echo "ref=${image}@${digest}" >> "$GITHUB_OUTPUT"
+          echo "tag=${image}:${tag}" >> "$GITHUB_OUTPUT"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Sign (keyless) and attest the SBOM
+        env:
+          REF: ${{ steps.manifest.outputs.ref }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          cosign sign --yes --recursive "$REF"
+          cosign attest --yes --type cyclonedx --predicate "sbom-${SERVICE}.cdx.json" "$REF"
+
+      - name: Summary
+        env:
+          REF: ${{ steps.manifest.outputs.ref }}
+          TAG: ${{ steps.manifest.outputs.tag }}
+          REPO: ${{ github.repository }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          {
+            echo "### Image ${SERVICE}"
+            echo "- Tag : \`${TAG}\`"
+            echo "- Digest : \`${REF}\`"
+            echo "- Vérifier la signature :"
+            echo '```bash'
+            echo "cosign verify ${REF} \\"
+            echo "  --certificate-identity-regexp '^https://github.com/${REPO}/' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

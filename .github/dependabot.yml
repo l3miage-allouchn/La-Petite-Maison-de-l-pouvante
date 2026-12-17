@@ -1,11 +1,14 @@
 # Dependabot — ecosystems are added as each service is created
 # (maven: phase 2, uv: phase 3, npm: phase 4, docker: phases 2-4).
+# cooldown: new versions are proposed only after 7 days (lesson of the March 2026 trivy-action compromise).
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # supply chain: let a compromised release be caught before adopting it
     commit-message:
       prefix: ci
     groups:
@@ -16,6 +19,8 @@ updates:
     directory: /services/catalog-service
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # supply chain: let a compromised release be caught before adopting it
     commit-message:
       prefix: chore
       include: scope
@@ -27,14 +32,22 @@ updates:
     directory: /services/catalog-service
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # supply chain: let a compromised release be caught before adopting it
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # Java majors are chosen by hand: only LTS releases (25, then 29 in 2027). Blocks 26/27/28.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: uv
     directory: /services/reco-service
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # supply chain: let a compromised release be caught before adopting it
     commit-message:
       prefix: chore
       include: scope
@@ -43,6 +56,8 @@ updates:
     directory: /services/reco-service
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # supply chain: let a compromised release be caught before adopting it
     commit-message:
       prefix: chore
       include: scope
@@ -51,6 +66,8 @@ updates:
     directory: /services/frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # supply chain: let a compromised release be caught before adopting it
     commit-message:
       prefix: chore
       include: scope
@@ -64,6 +81,8 @@ updates:
     directory: /services/frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # supply chain: let a compromised release be caught before adopting it
     commit-message:
       prefix: chore
       include: scope

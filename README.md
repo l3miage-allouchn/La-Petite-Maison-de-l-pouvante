@@ -1,5 +1,10 @@
 # 🕯️ La Petite Maison de l'Épouvante
 
+[![ci catalog-service](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/ci-catalog-service.yml/badge.svg?branch=main)](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/ci-catalog-service.yml)
+[![ci reco-service](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/ci-reco-service.yml/badge.svg?branch=main)](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/ci-reco-service.yml)
+[![ci frontend](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/ci-frontend.yml/badge.svg?branch=main)](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/ci-frontend.yml)
+[![e2e](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/l3miage-allouchn/La-Petite-Maison-de-l-pouvante/actions/workflows/e2e.yml)
+
 Plateforme e-commerce et communautaire (fictive) d'un éditeur de fanzine horreur/fantastique
 possédant 4 magasins (Angoulême, Aix-en-Provence, Lyon, Londres), un festival et le collectif Evil Ed.
 
@@ -158,6 +163,19 @@ make test-e2e                         # Playwright + axe contre la stack lancée
 - **Accessibilité (RGAA)** : `lang="fr"`, lien d'évitement, focus visible, formulaires étiquetés, contrastes AA ;
   audit axe (WCAG 2.1 A/AA) sur 6 pages, zéro violation sérieuse ou critique exigée.
 
+## CI GitHub Actions (phase 5)
+
+Un workflow par service, plus `e2e.yml` ; détail, configuration de SonarQube Cloud et vérification des
+images : [docs/CI.md](docs/CI.md). Scénarios de démonstration (faux secret, dépendance vulnérable) :
+[docs/DEMO.md](docs/DEMO.md).
+
+- Lint → tests unitaires → tests d'intégration (Testcontainers) → SonarQube Cloud (quality gate bloquante)
+  → Gitleaks + Trivy fs → build Buildx → scan Trivy de l'image → SBOM CycloneDX
+  → sur `main` : push GHCR (tag = SHA court, amd64 + arm64) → signature Cosign keyless + attestation du SBOM.
+- `e2e.yml` : toute la stack Compose dans le runner, Playwright + axe, puis scan de base OWASP ZAP (rapport en artefact).
+- `main` protégée : pull request obligatoire, checks `gate-*` requis.
+- Actions épinglées par SHA complet, permissions minimales, `make lint-ci` (actionlint + zizmor).
+
 ## Feuille de route
 
 | Phase | Contenu | État |
@@ -167,7 +185,7 @@ make test-e2e                         # Playwright + axe contre la stack lancée
 | 2 | catalog-service (Spring Boot) | ✅ |
 | 3 | reco-service (FastAPI) | ✅ |
 | 4 | Frontend (Next.js) | ✅ |
-| 5 | CI GitHub Actions (tests, Sonar, Trivy, SBOM, Cosign, ZAP) | ⏳ |
+| 5 | CI GitHub Actions (tests, Sonar, Trivy, SBOM, Cosign, ZAP) | 🚧 |
 | 6 | Cluster Kind + plateforme GitOps (ArgoCD) | ⏳ |
 | 7 | Déploiement des services + Kyverno | ⏳ |
 | 8 | Observabilité (Grafana, Loki, alertes) | ⏳ |

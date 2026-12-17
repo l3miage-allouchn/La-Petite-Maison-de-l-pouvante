@@ -1,7 +1,6 @@
 package fr.petitemaison.catalog.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -72,7 +72,7 @@ class ProductViewedPublisherTest {
 
     @Test
     void countsAsynchronousFailures() {
-        when(kafkaTemplate.send(any(ProducerRecord.class)))
+        when(kafkaTemplate.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker down")));
 
         publisher.publish(event("user-1"), "user-1", "corr-12345678");
@@ -82,12 +82,12 @@ class ProductViewedPublisherTest {
 
     @Test
     void neverPropagatesSynchronousProducerErrors() {
-        when(kafkaTemplate.send(any(ProducerRecord.class))).thenThrow(new IllegalStateException("max.block.ms"));
+        when(kafkaTemplate.send(ArgumentMatchers.<ProducerRecord<String, String>>any())).thenThrow(new IllegalStateException("max.block.ms"));
 
         publisher.publish(event("user-1"), "user-1", null); // null correlation id falls back to event id
 
         assertThat(registry.get("product.events.publish.failures").counter().count()).isEqualTo(1.0);
-        verify(kafkaTemplate).send(any(ProducerRecord.class));
+        verify(kafkaTemplate).send(ArgumentMatchers.<ProducerRecord<String, String>>any());
     }
 
     @Test

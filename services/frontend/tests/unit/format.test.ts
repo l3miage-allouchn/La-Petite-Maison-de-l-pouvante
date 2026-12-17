@@ -59,6 +59,13 @@ describe("buildCsp", () => {
     expect(csp).not.toContain("unsafe-eval");
   });
 
+  it("declares every fetch directive explicitly (no fallback, ZAP 10055)", () => {
+    const csp = buildCsp("n", { keycloakOrigin: "http://k", dev: false });
+    for (const directive of ["worker-src 'self'", "manifest-src 'self'", "media-src 'self'", "frame-src 'none'", "object-src 'none'"]) {
+      expect(csp).toContain(directive);
+    }
+  });
+
   it("allows eval only in development (React refresh)", () => {
     expect(buildCsp("n", { keycloakOrigin: "http://k", dev: true })).toContain("'unsafe-eval'");
   });
