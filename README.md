@@ -176,6 +176,17 @@ images : [docs/CI.md](docs/CI.md). Scénarios de démonstration (faux secret, d�
 - `main` protégée : pull request obligatoire, checks `gate-*` requis.
 - Actions épinglées par SHA complet, permissions minimales, `make lint-ci` (actionlint + zizmor).
 
+## Kubernetes (phase 6)
+
+```bash
+make up            # cluster Kind + secrets depuis .env + Argo CD + plateforme GitOps
+make platform-status
+make local-ca      # puis approuver la CA locale (voir docs/KUBERNETES.md)
+```
+
+Argo CD, Grafana et Keycloak sont servis en HTTPS sur `https://argocd.localhost`, `https://grafana.localhost`
+et `https://auth.localhost`. Détails : [docs/KUBERNETES.md](docs/KUBERNETES.md).
+
 ## Feuille de route
 
 | Phase | Contenu | État |
@@ -186,7 +197,7 @@ images : [docs/CI.md](docs/CI.md). Scénarios de démonstration (faux secret, d�
 | 3 | reco-service (FastAPI) | ✅ |
 | 4 | Frontend (Next.js) | ✅ |
 | 5 | CI GitHub Actions (tests, Sonar, Trivy, SBOM, Cosign, ZAP) | 🚧 |
-| 6 | Cluster Kind + plateforme GitOps (ArgoCD) | ⏳ |
+| 6 | Cluster Kind + plateforme GitOps (ArgoCD) | 🚧 |
 | 7 | Déploiement des services + Kyverno | ⏳ |
 | 8 | Observabilité (Grafana, Loki, alertes) | ⏳ |
 | 9 | Démo Kafka vs RabbitMQ | ⏳ |

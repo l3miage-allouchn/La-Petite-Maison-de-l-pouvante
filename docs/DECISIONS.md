@@ -169,3 +169,39 @@ Format court : contexte → décision → conséquences. Statuts : *proposé*, *
   - npm 11 bloque les scripts d'installation : la liste d'autorisation est explicite dans `package.json` (`allowScripts`).
   - Les mises à jour sont regroupées dans une PR par lot, validée par la CI. Les PR Dependabot correspondantes sont fermées.
 - **Conséquences** : moins de bruit et pas de perte du lint. Il faut revérifier TypeScript 7 et ESLint 10 quand `eslint-config-next` élargira ses dépendances.
+
+## ADR-024 — Plateforme GitOps : app of apps Argo CD avec vagues de synchronisation
+
+- **Statut** : accepté (phase 6)
+- **Contexte** : une quinzaine de composants (CRD, opérateurs, puis leurs ressources) doivent s'installer dans un ordre précis sur un cluster neuf, sans commande manuelle hormis l'amorçage.
+- **Décision** :
+  - Seul Argo CD est installé par Helm depuis le poste (`make platform`, chart `argo-cd` 10.20.12). Il applique ensuite l'Application racine `platform`, qui pointe vers le chart local `gitops/platform/apps` : une Application par composant.
+  - L'ordre suit les `sync-wave` : -1 namespaces → 0 CRD Gateway API, cert-manager, kube-prometheus-stack → 1 Traefik, CA locale → 2 Gateway, opérateurs (Strimzi, CloudNativePG, Keycloak, Kyverno) → 3 Kafka, PostgreSQL, Valkey, route Argo CD → 4 Keycloak → 5 Loki, Alloy, route Grafana. Un health check Lua sur `Application` fait attendre chaque vague.
+  - Les charts tiers utilisent des sources multiples : chart officiel épinglé, plus valeurs dans `gitops/platform/values/`. Les ressources propres au projet sont des kustomizations dans `gitops/platform/config/`.
+  - La branche suivie se règle par `GITOPS_REVISION` (défaut `main`), pour tester une branche de bout en bout avant la fusion.
+  - Les Secrets ne sont jamais gérés par Argo CD (ADR-002). `make secrets` les crée depuis `.env`, avec le label `app.kubernetes.io/managed-by=make-secrets`. Les namespaces qui les portent sont annotés `Prune=false,Delete=false`.
+- **Conséquences** : `make up` reconstruit tout depuis Git, et une dérive est corrigée automatiquement (`selfHeal`). Argo CD lui-même n'est pas autogéré : ses mises à jour passent par `make platform`.
+
+## ADR-025 — Exposition : Traefik et Gateway API, NodePort mappé par Kind, CA locale cert-manager
+
+- **Statut** : accepté (phase 6)
+- **Contexte** : ingress-nginx est exclu. Kind n'a pas de LoadBalancer, et les navigateurs doivent obtenir un HTTPS valide sur `*.localhost`.
+- **Décision** :
+  - Traefik 3.8 (chart officiel 43.3.0) sert de contrôleur **Gateway API** v1.7.0 (canal standard). Ses ports `web` et `websecure` sont des NodePort 30080 et 30443, que Kind publie sur `127.0.0.1:80` et `127.0.0.1:443`. Le port 80 redirige vers HTTPS.
+  - La Gateway `web` (namespace `traefik`) n'accepte que les routes des namespaces portant le label `petite-maison.fr/gateway-access: "true"`.
+  - cert-manager crée une CA autosignée (`ClusterIssuer local-ca`), qui émet un certificat pour `shop`, `auth`, `argocd` et `grafana.localhost`. Les noms sont explicites : un joker directement sous `localhost` est refusé par les navigateurs.
+  - `make local-ca` exporte la CA pour l'ajouter au trousseau macOS.
+- **Conséquences** : aucune entrée `/etc/hosts` n'est nécessaire, car `*.localhost` résout vers 127.0.0.1. Un nouveau nom d'hôte exige de l'ajouter au certificat.
+
+## ADR-026 — Données et opérateurs sur Kubernetes, dans le budget de 16 Go
+
+- **Statut** : accepté (phase 6)
+- **Décision** :
+  - **Kafka** : Strimzi 1.4.0 (API `kafka.strimzi.io/v1`, KRaft). Un seul `KafkaNodePool` joue les deux rôles (contrôleur et broker), avec un heap de 512 Mo. Les topics sont déclarés en `KafkaTopic`, identiques à ceux de Compose. Les métriques passent par le *Strimzi Metrics Reporter* et Kafka Exporter (lag).
+  - **PostgreSQL** : CloudNativePG 1.31.0, une instance par base (`catalog-db`, `keycloak-db`). L'image est fixée à `postgresql:18.7-minimal-trixie`, la même majeure que Compose, alors que l'opérateur utiliserait PostgreSQL 19 par défaut.
+  - **Keycloak** : opérateur 26.8.3, installé depuis les manifests officiels (il n'existe pas de chart officiel). Le realm est importé par `KeycloakRealmImport`, généré depuis le realm de Compose (`make realm-import`). Les placeholders sont lus dans le Secret `keycloak-realm`.
+  - **Valkey** : chart officiel `valkey-io` (pas Bitnami). Le mot de passe vient d'un Secret existant.
+  - **Observabilité** : kube-prometheus-stack, Loki en mode SingleBinary (rétention 48 h) et Alloy pour la collecte des logs.
+  - **Kyverno** : une réplique par contrôleur. Les politiques arriveront en phase 7.
+  - Toutes les charges ont des requests et des limits. Docker Desktop est limité à 10 Go et 6 CPU.
+- **Conséquences** : pas de haute disponibilité, ce qui est assumé pour un poste de développement. Les stockages sont des PVC `standard` de Kind, perdus à chaque `make down`.
