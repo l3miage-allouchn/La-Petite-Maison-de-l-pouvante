@@ -1,0 +1,113 @@
+# Cross-service workflow: the whole Compose stack in the runner, then Playwright (+ axe) and an OWASP ZAP baseline scan.
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      stack: ${{ steps.filter.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: filter
+        uses: ./.github/actions/changed
+        with:
+          pattern: ^(services/|infra/local/|docker-compose[^/]*\.yml$|\.env\.example$|scripts/|\.zap/|\.github/workflows/e2e\.yml$|\.github/actions/)
+
+  e2e:
+    name: playwright + zap
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate a throwaway .env (random secrets, never stored)
+        run: ./scripts/gen-env.sh
+
+      - name: Start the full stack (build + wait for healthchecks)
+        run: docker compose up -d --build --wait --wait-timeout 900
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+          cache: npm
+          cache-dependency-path: services/frontend/package-lock.json
+
+      - name: Install Playwright
+        working-directory: services/frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Playwright (visitor, signed-in journey, axe)
+        working-directory: services/frontend
+        env:
+          CI: "true"
+        run: |
+          set -a; . ../../.env; set +a
+          E2E_PASSWORD="$KC_USER_NESRINE_PASSWORD" npx playwright test
+
+      - name: OWASP ZAP baseline scan (frontend)
+        if: success() || failure()
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: http://localhost:3000
+          docker_name: ghcr.io/zaproxy/zaproxy:2.17.1
+          rules_file_name: .zap/rules.tsv
+          cmd_options: -I # warnings are reported, only rules set to FAIL in .zap/rules.tsv break the build
+          fail_action: true
+          allow_issue_writing: false
+          artifact_name: zap-report
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            services/frontend/playwright-report/
+            services/frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Compose logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --no-color --tail 200
+
+  gate:
+    name: gate-e2e
+    if: always()
+    needs: [changes, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: All jobs succeeded or were skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")' <<< "$NEEDS"
