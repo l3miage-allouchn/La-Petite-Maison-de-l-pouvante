@@ -15,6 +15,7 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
         args: [--allow-multiple-documents]
+        exclude: ^gitops/platform/apps/templates/  # Helm templates, validated by `helm template`
       - id: check-json
       - id: check-merge-conflict
       - id: check-added-large-files
