@@ -7,6 +7,11 @@ on:
       service:
         required: true
         type: string
+      maven:
+        description: Pre-resolve Maven dependencies so Trivy reads POMs from ~/.m2 instead of Maven Central (HTTP 429 on shared runners)
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -32,6 +37,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false" # no pull-requests: write needed
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "true"
+
+      - name: Set up Java (Maven projects only)
+        if: inputs.maven
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: services/${{ inputs.service }}/pom.xml
+
+      - name: Resolve Maven dependencies into ~/.m2 (cached)
+        if: inputs.maven
+        working-directory: services/${{ inputs.service }}
+        run: ./mvnw -B -ntp -q dependency:resolve
 
       - name: Trivy fs — dependencies, Dockerfile, secrets (fail on fixable HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (immutable release, post-incident)

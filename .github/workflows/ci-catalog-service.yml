@@ -90,6 +90,7 @@ jobs:
     uses: ./.github/workflows/_security.yml
     with:
       service: catalog-service
+      maven: true
 
   container:
     needs: [quality, security]
