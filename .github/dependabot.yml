@@ -37,6 +37,10 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # Java majors are chosen by hand: only LTS releases (25, then 29 in 2027). Blocks 26/27/28.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: uv
     directory: /services/reco-service
