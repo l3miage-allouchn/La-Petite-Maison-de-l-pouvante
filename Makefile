@@ -12,12 +12,17 @@ COMPOSE       := docker compose --env-file .env
 COMPOSE_INFRA := $(COMPOSE) -f docker-compose.infra.yml
 COMPOSE_ALL   := $(COMPOSE) -f docker-compose.yml
 
+# Part B (Kubernetes)
+KIND_CLUSTER         := petite-maison
+ARGOCD_CHART_VERSION := 10.20.12
+GITOPS_REVISION      ?= main
+
 define todo
 	@echo "⏳ '$@' : à venir en $(1)."
 endef
 
 .PHONY: help env bootstrap check-env infra infra-down status logs kafka-demo-event test-catalog test-reco test-frontend test-e2e lint-ci reco-offline reco-replay dev dev-down dev-reset test \
-        cluster platform secrets up down demo-broker
+        cluster platform platform-status secrets realm-import local-ca up down demo-broker
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -86,20 +91,37 @@ reco-replay: check-env ## Rejoue tout l'historique Kafka pour reconstruire les p
 	@./scripts/reco-replay.sh
 
 # ---------- Partie B : Kubernetes ----------
-cluster: ## Crée le cluster Kind
-	$(call todo,phase 6)
+cluster: ## Crée le cluster Kind (1 control plane + 2 workers), s'il n'existe pas
+	@kind get clusters 2>/dev/null | grep -qx $(KIND_CLUSTER) \
+	  && echo "ℹ️  cluster $(KIND_CLUSTER) déjà présent" \
+	  || kind create cluster --config infra/kind/cluster.yaml --wait 120s
+	@kubectl config use-context kind-$(KIND_CLUSTER) >/dev/null
 
-platform: ## Installe ArgoCD et l'app racine (GitOps)
-	$(call todo,phase 6)
+platform: ## Installe Argo CD puis l'app racine GitOps (GITOPS_REVISION=branche, défaut main)
+	helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
+	  --version $(ARGOCD_CHART_VERSION) -n argocd --create-namespace \
+	  -f gitops/bootstrap/argocd-values.yaml --wait --timeout 10m
+	GITOPS_REVISION=$(GITOPS_REVISION) envsubst '$${GITOPS_REVISION}' < gitops/bootstrap/root.yaml | kubectl apply -f -
+	@echo "✅ Argo CD synchronise gitops/platform@$(GITOPS_REVISION) — suivi : make platform-status"
 
-secrets: ## Crée/met à jour les Secrets Kubernetes depuis .env
-	$(call todo,phase 6)
+platform-status: ## État des Applications Argo CD
+	@kubectl get applications -n argocd -o custom-columns='NAME:.metadata.name,WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,SYNC:.status.sync.status,HEALTH:.status.health.status'
 
-up: ## cluster + platform + secrets
-	$(call todo,phase 6)
+secrets: check-env ## Crée/met à jour les Secrets Kubernetes depuis .env (jamais commités)
+	@./scripts/k8s-secrets.sh
 
-down: ## Supprime le cluster Kind
-	$(call todo,phase 6)
+realm-import: ## Régénère le KeycloakRealmImport depuis le realm Compose
+	@./scripts/gen-realm-import.py > gitops/platform/config/keycloak/realm-import.yaml
+	@echo "✅ gitops/platform/config/keycloak/realm-import.yaml"
+
+local-ca: ## Exporte la CA locale (cert-manager) dans .local-ca.crt, à approuver sur le Mac
+	@kubectl get secret local-ca -n cert-manager -o jsonpath='{.data.ca\.crt}' | base64 -d > .local-ca.crt
+	@echo "✅ .local-ca.crt — approuver : sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain .local-ca.crt"
+
+up: cluster secrets platform ## cluster + secrets + platform
+
+down: ## Supprime le cluster Kind (toutes ses données)
+	kind delete cluster --name $(KIND_CLUSTER)
 
 # ---------- Démos ----------
 demo-broker: ## Benchmark Kafka vs RabbitMQ (MODE=compose|k8s)
