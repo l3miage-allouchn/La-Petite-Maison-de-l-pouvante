@@ -76,6 +76,13 @@ updates:
         patterns: ["next", "eslint-config-next", "react", "react-dom", "@types/react*"]
       test:
         patterns: ["vitest", "@vitest/*", "@testing-library/*", "@playwright/test", "@axe-core/*", "jsdom"]
+    ignore:
+      # Not yet supported by typescript-eslint / eslint-config-next (peer: typescript <6.1, eslint ^9).
+      # Re-check when eslint-config-next widens its peer range (see ADR-023).
+      - dependency-name: typescript
+        versions: [">= 6.1"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /services/frontend
