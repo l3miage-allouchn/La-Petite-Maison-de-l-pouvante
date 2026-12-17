@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "lodash": "4.17.20",
     "next": "16.5.0",
     "next-auth": "5.0.0-beta.32",
     "react": "19.3.1",
